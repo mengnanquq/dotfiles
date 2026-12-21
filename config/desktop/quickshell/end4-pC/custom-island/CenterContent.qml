@@ -327,6 +327,13 @@ Item {
 			snapMode:     ListView.SnapOneItem
 			interactive:  false
 
+			// ⚠ model 换成新数组时 ListView 会重建 delegate，并在 count 变化前把
+			// contentY 复位到 0。_rebuildItems() 里同步写的 contentY 会被这次复位
+			// 冲掉：_carouselIndex 已是 music（宽度也按 music 算），画面却停在
+			// clock 那一格 —— 频谱所在的 music 项永远露不出来。
+			// delegate 建完（count 变化）后按 _carouselIndex 重新对齐一次。
+			onCountChanged: contentY = root._carouselIndex * root._itemStride
+
 			Behavior on contentY {
 				NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
 			}
