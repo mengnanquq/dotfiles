@@ -1,0 +1,229 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: dotfiles <dotfiles@localhost>
+Date: Mon, 21 Dec 2026 22:29:30 +0800
+Subject: [PATCH 3/4] =?UTF-8?q?services(gpu):=20Intel=20xe=20=E2=80=94?=
+ =?UTF-8?q?=E2=80=94=20=E6=B8=A9=E5=BA=A6=E8=AF=BB=20pkg=E3=80=81=E4=BD=BF?=
+ =?UTF-8?q?=E7=94=A8=E7=8E=87=E8=B5=B0=20DRM=20fdinfo=E3=80=81=E5=9E=8B?=
+ =?UTF-8?q?=E5=8F=B7=E5=8E=BB=E6=8E=89=20(R)/(TM)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ plugin/src/Caelestia/Services/gpu.cpp        | 112 ++++++++++++++++++-
+ plugin/src/Caelestia/Services/gpu.hpp        |  10 ++
+ plugin/src/Caelestia/Services/sensorslib.cpp |   5 +-
+ 3 files changed, 123 insertions(+), 4 deletions(-)
+
+diff --git a/plugin/src/Caelestia/Services/gpu.cpp b/plugin/src/Caelestia/Services/gpu.cpp
+index a3822ff2..0bc15610 100644
+--- a/plugin/src/Caelestia/Services/gpu.cpp
++++ b/plugin/src/Caelestia/Services/gpu.cpp
+@@ -3,7 +3,10 @@
+ #include <qdir.h>
+ #include <qdiriterator.h>
+ #include <qfile.h>
++#include <qfileinfo.h>
++#include <qhash.h>
+ #include <qregularexpression.h>
++#include <qset.h>
+ 
+ #include "config/rootnodes.hpp"
+ #include "config/serviceconfig.hpp"
+@@ -33,8 +36,21 @@ QStringList gpuBusyFiles() {
+     return files;
+ }
+ 
++bool anyXeCard() {
++    static const QRegularExpression k_cardRe(u"^card\\d+$"_s);
++    QDirIterator it(u"/sys/class/drm"_s, QDir::Dirs | QDir::NoDotAndDotDot);
++    while (it.hasNext()) {
++        const QString path = it.next();
++        if (!k_cardRe.match(it.fileName()).hasMatch())
++            continue;
++        if (QFileInfo(path + u"/device/driver"_s).symLinkTarget().endsWith(u"/xe"_s))
++            return true;
++    }
++    return false;
++}
++
+ QString cleanName(QString s) {
+-    static const QRegularExpression k_noise(u"\\(R\\)|\\(TM\\)|Graphics"_s, QRegularExpression::CaseInsensitiveOption);
++    static const QRegularExpression k_noise(u"\\(R\\)|\\(TM\\)|Graphics|^\\s*Mesa\\s+"_s, QRegularExpression::CaseInsensitiveOption);
+     static const QRegularExpression k_spaces(u"\\s+"_s);
+     s.replace(k_noise, {});
+     s.replace(k_spaces, u" "_s);
+@@ -55,6 +71,10 @@ QString parseGlxinfoName(const QByteArray& out) {
+         }
+ 
+         QString rest = line.mid(idx + 7);
++        // Strip (R)/(TM) first: "Mesa Intel(R) Arc(tm) B580 Graphics (BMG G21)" would
++        // otherwise be cut at the first '(' and leave just "Mesa Intel".
++        static const QRegularExpression k_marks(u"\\((R|TM)\\)"_s, QRegularExpression::CaseInsensitiveOption);
++        rest.remove(k_marks);
+         const qsizetype paren = rest.indexOf(u'(');
+         if (paren >= 0) {
+             rest = rest.left(paren);
+@@ -142,6 +162,7 @@ constexpr int k_firstGenericSource = 1;
+ Gpu::Gpu(QObject* parent)
+     : TickingService(parent) {
+     m_busyFiles = gpuBusyFiles();
++    m_hasXe = anyXeCard();
+ 
+     const auto* svc = caelestia::shell::config::ConfigSingleton::instance()->services();
+     m_userType = svc->gpuType();
+@@ -256,7 +277,7 @@ void Gpu::finishNameSource(int index, int generation, QString name) {
+         if (!name.isEmpty())
+             setType(GpuType::Nvidia);
+         else
+-            setType(m_busyFiles.isEmpty() ? GpuType::None : GpuType::Generic);
++            setType(m_busyFiles.isEmpty() && !m_hasXe ? GpuType::None : GpuType::Generic);
+ 
+         if (m_type == GpuType::None) {
+             setName({});
+@@ -306,7 +327,94 @@ void Gpu::runProcess(const QString& program, const QStringList& args, std::funct
+     proc->start(program, args);
+ }
+ 
++std::optional<qreal> Gpu::readXeFdinfoUsage() {
++    // Each open DRM fd exposes cumulative per-engine cycles for its client plus the
++    // GPU timestamp (total cycles). A client can be shared by several fds/processes,
++    // so dedupe by (pdev, client-id).
++    QHash<QString, quint64> cycles;
++    QHash<QString, quint64> total;
++    QSet<QString> seen;
++
++    const QDir proc(u"/proc"_s);
++    const auto pids = proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
++    for (const QString& pid : pids) {
++        if (pid.isEmpty() || !pid.at(0).isDigit())
++            continue;
++        const QString fdDir = u"/proc/"_s + pid + u"/fd"_s;
++        const auto fds = QDir(fdDir).entryList(QDir::Files | QDir::System | QDir::NoDotAndDotDot);
++        for (const QString& fd : fds) {
++            // Cheap filter first: only fds pointing at a DRM node
++            if (!QFileInfo(fdDir + u'/' + fd).symLinkTarget().startsWith(u"/dev/dri/"_s))
++                continue;
++            QFile f(u"/proc/"_s + pid + u"/fdinfo/"_s + fd);
++            if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
++                continue;
++            const QByteArray txt = f.readAll();
++            f.close();
++            if (!txt.contains("drm-driver:\txe"))
++                continue;
++
++            QByteArray pdev;
++            QByteArray clientId;
++            QHash<QString, quint64> c;
++            QHash<QString, quint64> t;
++            for (const QByteArray& line : txt.split('\n')) {
++                const qsizetype colon = line.indexOf(':');
++                if (colon < 0)
++                    continue;
++                const QByteArray key = line.left(colon);
++                const QByteArray val = line.mid(colon + 1).trimmed();
++                if (key == "drm-pdev")
++                    pdev = val;
++                else if (key == "drm-client-id")
++                    clientId = val;
++                else if (key.startsWith("drm-total-cycles-"))
++                    t.insert(QString::fromLatin1(key.mid(17)), val.split(' ').value(0).toULongLong());
++                else if (key.startsWith("drm-cycles-"))
++                    c.insert(QString::fromLatin1(key.mid(11)), val.split(' ').value(0).toULongLong());
++            }
++            const QString id = QString::fromLatin1(pdev + '/' + clientId);
++            if (clientId.isEmpty() || seen.contains(id))
++                continue;
++            seen.insert(id);
++            for (auto it = c.constBegin(); it != c.constEnd(); ++it)
++                cycles[it.key()] += it.value();
++            for (auto it = t.constBegin(); it != t.constEnd(); ++it)
++                total[it.key()] = std::max(total.value(it.key()), it.value());
++        }
++    }
++
++    std::optional<qreal> busiest;
++    if (!m_xePrevTotal.isEmpty()) {
++        qreal best = 0.0;
++        for (auto it = total.constBegin(); it != total.constEnd(); ++it) {
++            const quint64 prevT = m_xePrevTotal.value(it.key());
++            if (prevT == 0 || it.value() <= prevT)
++                continue;
++            const quint64 nowC = cycles.value(it.key());
++            const quint64 prevC = m_xePrevCycles.value(it.key());
++            // Clients that exited between samples make the sum drop; treat as idle
++            const quint64 dc = nowC > prevC ? nowC - prevC : 0;
++            const qreal ratio = static_cast<qreal>(dc) / static_cast<qreal>(it.value() - prevT);
++            best = std::max(best, std::min(ratio, 1.0));
++        }
++        busiest = best;
++    }
++    m_xePrevCycles = std::move(cycles);
++    m_xePrevTotal = std::move(total);
++    return busiest;
++}
++
+ void Gpu::readGenericUsage() {
++    if (m_busyFiles.isEmpty() && m_hasXe) {
++        const auto v = readXeFdinfoUsage();
++        if (v && std::abs(*v - m_percentage) > 0.0001) {
++            m_percentage = *v;
++            emit percentageChanged();
++        }
++        return;
++    }
++
+     qreal sum = 0.0;
+     int count = 0;
+     for (const QString& path : std::as_const(m_busyFiles)) {
+diff --git a/plugin/src/Caelestia/Services/gpu.hpp b/plugin/src/Caelestia/Services/gpu.hpp
+index e6d0311d..ae501a47 100644
+--- a/plugin/src/Caelestia/Services/gpu.hpp
++++ b/plugin/src/Caelestia/Services/gpu.hpp
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include <optional>
++#include <qhash.h>
+ #include <qprocess.h>
+ #include <qqmlintegration.h>
+ #include <qstringlist.h>
+@@ -53,6 +55,9 @@ private:
+     void finishNameSource(int index, int generation, QString name);
+ 
+     void readGenericUsage();
++    // Intel xe has no gpu_busy_percent; derive usage from DRM fdinfo engine cycle
++    // counters instead (same source as intel_gpu_top/nvtop). Returns busiest engine 0..1.
++    [[nodiscard]] std::optional<qreal> readXeFdinfoUsage();
+     void startNvidiaUsage();
+     void readGpuTemperature();
+     void resetUsage();
+@@ -78,6 +83,11 @@ private:
+     // /sys/class/drm card busy files, enumerated once at construction (the card
+     // set is static at runtime) and reused by resolution and the tick path.
+     QStringList m_busyFiles;
++    // True when any DRM card is bound to the xe driver (fdinfo usage fallback)
++    bool m_hasXe = false;
++    // Previous fdinfo sample: engine -> summed client cycles / max total cycles
++    QHash<QString, quint64> m_xePrevCycles;
++    QHash<QString, quint64> m_xePrevTotal;
+ 
+     // Bumped per resolution so callbacks from a superseded probe are dropped
+     int m_generation = 0;
+diff --git a/plugin/src/Caelestia/Services/sensorslib.cpp b/plugin/src/Caelestia/Services/sensorslib.cpp
+index f1b7963a..23d0bb6d 100644
+--- a/plugin/src/Caelestia/Services/sensorslib.cpp
++++ b/plugin/src/Caelestia/Services/sensorslib.cpp
+@@ -102,9 +102,10 @@ GpuTempKind classifyGpuTempLabel(const QByteArray& label) {
+ 
+     const auto tempIndexed =
+         labelStartsWith(label, "temp") && label.size() > 4 && std::isdigit(static_cast<unsigned char>(label[4]));
+-    if (tempIndexed || labelEquals(label, "GPU core") || labelEquals(label, "edge"))
++    // Intel xe (Arc) labels: pkg = GPU package; vram/mctrl/pcie/vram_ch_* are secondary.
++    if (tempIndexed || labelEquals(label, "GPU core") || labelEquals(label, "edge") || labelEquals(label, "pkg"))
+         return GpuTempKind::Primary;
+-    if (labelEquals(label, "junction") || labelEquals(label, "mem"))
++    if (labelEquals(label, "junction") || labelEquals(label, "mem") || labelEquals(label, "vram"))
+         return GpuTempKind::Fallback;
+ 
+     return GpuTempKind::None;

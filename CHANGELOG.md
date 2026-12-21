@@ -40,17 +40,45 @@ RNNoise 插件，需要麦克风降噪在 EasyEffects 的输入效果里加即�
 **修复**：`hypr/hyprland/keybinds.lua` 的 Ctrl+Super+R 改为
 `killall …; sleep 1; start_quickshell.sh`。
 
-### Caelestia 插件：钉死上游提交 + Intel Arc 修补进覆盖层
+### Caelestia 插件：跟随上游 main，本地改动改为补丁
 
-- 上游 `691289d4`（2026-12-21）起 `plugin/CMakeLists.txt` 要求
-  `find_package(caelestia)`，跟 HEAD 会 CMake 失败。`install_caelestia_plugin`
-  改为浅拉取固定提交 `886941fe`（可用 `CAELESTIA_PLUGIN_REV` 覆盖）。
-- 覆盖层新增 `Services/{gpu.cpp,gpu.hpp,sensorslib.cpp,cpu.cpp}`：
-  - Intel xe 驱动的 GPU 温度报在 `pkg` 传感器上，原先只认 `edge`/`GPU core`，显示 0°C；
-  - xe 没有 `gpu_busy_percent`，改从 DRM fdinfo 的引擎周期计数推算使用率；
-  - GPU 型号先去掉 `(R)`/`(TM)` 再截括号，否则只剩 "Mesa Intel"；
-  - CPU 型号清洗先匹配 `\d+-Core`，避免 AMD 型号残留 "6-"。
-- `cavaprovider.cpp` 命名空间对齐上游 `caelestia::shell::services`。
+**背景**：上游 `691289d4`（2026-12-21，refactor: use lib in multimedia module）起
+`plugin/CMakeLists.txt` 第一行是 `find_package(caelestia REQUIRED)`，依赖新拆出的
+[caelestia-dots/lib](https://github.com/caelestia-dots/lib)。原安装流程只浅克隆
+shell 仓库，跟 HEAD 直接 CMake 失败。
+
+**安装流程**（`lib/15-python.sh`）：
+- 新增 `install_caelestia_lib`：拉 `caelestia-dots/lib` main，编译后装进用户前缀
+  `~/src/caelestia-prefix`（`-DINSTALL_SUDOERS=OFF` 不碰 `/etc/sudoers.d`，
+  `INSTALL_QMLDIR=qml` 不碰 `/usr/lib/qt6/qml`），全程不要 root。插件 .so 的
+  RUNPATH 指向前缀，运行时不需要 `LD_LIBRARY_PATH`。
+- `install_caelestia_plugin` 每次同步上游 main 的干净源码，再按序 `git apply`
+  `patches/caelestia-plugin/*.patch`。补丁打不上（上游改了同一处）会直接报出是哪个
+  补丁，不会像以前的整份覆盖文件那样**静默冲掉上游改动**——旧覆盖层的
+  `I18n/CMakeLists.txt` 就把上游 f371822b 加的 `Caelestia` 依赖抹掉了。
+- 上游公开头文件引用 `<caelestia/utils/filewatcher.hpp>` 但只 PRIVATE 链接 lib，
+  lib 不在 `/usr` 时下游模块找不到头文件；编译时加 `-isystem 前缀/include` 兜底。
+- 幂等 stamp 改为「shell 提交 + lib 提交 + 补丁 hash」，任一变化才重编。
+- 回退开关：`CAELESTIA_PLUGIN_REV` / `CAELESTIA_LIB_REV`（默认 `main`）；
+  `CAELESTIA_UPDATE=0` 不联网，只用本地源码重编。
+- 新增编译依赖 `ffmpeg tomlplusplus wayland-protocols qt6-wayland`（官方仓库）。
+
+**补丁**（`patches/caelestia-plugin/`，取代 `config/desktop/quickshell/caelestia/` 覆盖层）：
+1. `zh_CN.po` 简体中文翻译；
+2. cava：FFTW planner 线程安全（两个 CavaProvider 并发 `cava_init` 段错误）；
+3. gpu：Intel xe 温度读 `pkg` 传感器（原先显示 0°C）、使用率从 DRM fdinfo
+   引擎周期计数推算（xe 没有 `gpu_busy_percent`）、型号先去 `(R)`/`(TM)`
+   再截括号（否则只剩 "Mesa Intel"）；
+4. cpu：型号清洗先匹配 `\d+-Core`，避免 AMD 型号残留 "6-"。
+
+**end4-pC 适配**：上游删除了 `Caelestia.Images`（`ImageAnalyser` / `IUtils`）。
+dashboard-caelestia 与 lock/upstream 下的 `ColouredIcon.qml` 照抄上游改用
+`Caelestia.Multimedia` 的 `VisualAnalyser`；`CachingImage.qml` 与
+`lock/caelestia/components/CachingImage.qml` 一样改用 `Qt.resolvedUrl`。
+
+**验证**：本机（Arc B580 / Ryzen 5 5600）shell `392906c` + lib `4b30efa` 编译通过，
+qs 加载无 `not installed` / `unavailable`；插件服务实测
+`Gpu.name=Arc B580 percentage=0.239 temperature=46.0`、`Cpu.name=AMD Ryzen 5 5600`。
 
 ## 2026-10-23
 

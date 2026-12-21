@@ -71,6 +71,9 @@ base_aur_pkgs() {
 # aubio / libqalculate / libpipewire / lm_sensors / fftw / spirv-tools 是 Caelestia
 # 插件的编译依赖（plugin/CMakeLists.txt 的 pkg_check_modules 缺一个就 FATAL_ERROR），
 # end4-PC 也编这个插件，所以放在 base_pacman_pkgs。
+# ffmpeg / tomlplusplus / wayland-protocols / qt6-wayland 是 caelestia-dots/lib 的
+# 编译依赖——插件自上游 691289d4 起 find_package(caelestia)，lib 由
+# install_caelestia_lib 编进 ~/src/caelestia-prefix。
 #
 # dms:  gpu-screen-recorder 是 DMS quickCapture 录屏带声音的前提，默认键位 Ctrl+Alt+R。
 #       不装也能录，但回退到 wf-recorder（CPU 编码、无声音）。插件用 command -v 探测。
@@ -100,7 +103,7 @@ shell_pacman_pkgs() {
 base_pacman_pkgs() {
     case "$QS_SHELL" in
         dms) echo "" ;;
-        *)   echo "aubio libpipewire libqalculate lm_sensors fftw spirv-tools" ;;
+        *)   echo "aubio libpipewire libqalculate lm_sensors fftw spirv-tools ffmpeg tomlplusplus wayland-protocols qt6-wayland" ;;
     esac
 }
 

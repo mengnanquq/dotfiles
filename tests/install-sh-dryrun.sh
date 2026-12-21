@@ -159,7 +159,21 @@ for a in "$@"; do
     esac
     prev="$a"
 done
-if [ -n "$build" ]; then
+if [ "$1" = "--install" ]; then
+    # lib 装进用户前缀：install_caelestia_lib 靠这个文件判断已装
+    pfx="$(sed -n 's/^CMAKE_INSTALL_PREFIX:PATH=//p' "$2/CMakeCache.txt" 2>/dev/null)"
+    [ -n "$pfx" ] && mkdir -p "$pfx/lib/cmake/caelestia" && : > "$pfx/lib/cmake/caelestia/caelestiaConfig.cmake"
+    exit 0
+fi
+pfx=""
+for a in "$@"; do
+    case "$a" in -DCMAKE_INSTALL_PREFIX=*) pfx="${a#-DCMAKE_INSTALL_PREFIX=}" ;; esac
+done
+if [ -n "$build" ] && [ -n "$pfx" ]; then
+    # caelestia-lib 的配置：只记缓存，不造插件产物
+    mkdir -p "$build"
+    printf 'CMAKE_HOME_DIRECTORY:INTERNAL=%s\nCMAKE_INSTALL_PREFIX:PATH=%s\n' "$src" "$pfx" > "$build/CMakeCache.txt"
+elif [ -n "$build" ]; then
     mkdir -p "$build/qml/Caelestia/Config"
     : > "$build/qml/Caelestia/libcaelestia-core.so"
     : > "$build/qml/Caelestia/Config/qmldir"
@@ -195,6 +209,20 @@ case "$1" in
                 mkdir -p "$dst/plugin"
                 : > "$dst/shell.qml"
                 ;;
+        esac
+        exit 0 ;;
+    -C)
+        # git -C <dir> <subcmd> ...：install_caelestia_* 用 init/remote/fetch/checkout
+        dir="$2"; shift 2
+        case "$1" in
+            init) mkdir -p "$dir/.git" ;;
+            remote) printf '%s\n' "$4" > "$dir/.git/stub-url" ;;
+            checkout)
+                case "$(cat "$dir/.git/stub-url" 2>/dev/null)" in
+                    *caelestia-dots/lib*)   mkdir -p "$dir/src"; : > "$dir/CMakeLists.txt" ;;
+                    *caelestia-dots/shell*) mkdir -p "$dir/plugin"; : > "$dir/CMakeLists.txt" ;;
+                esac ;;
+            rev-parse) echo "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef" ;;
         esac
         exit 0 ;;
     describe) echo "v1.2.3" ;;
@@ -233,13 +261,18 @@ echo "== 控制流 =="
 chk "cmd_install 退出码 0"        "$rc" "0"
 chk "走到 [5/7] 部署"             "$(grep -c '\[5/7\] 部署配置文件' "$out")" "1"
 chk "走到 [7/7] 完成"             "$(grep -c '\[7/7\] 完成' "$out")" "1"
-chk "插件源码 clone 到 \$HOME/src" "$([[ -d $HOME/src/caelestia-plugin-src/plugin ]] && echo yes)" "yes"
+chk "插件源码拉到 \$HOME/src"    "$([[ -d $HOME/src/caelestia-plugin-src/plugin ]] && echo yes)" "yes"
+chk "caelestia-lib 源码拉到 \$HOME/src" "$([[ -d $HOME/src/caelestia-lib-src/src ]] && echo yes)" "yes"
 chk "底盘完整性自检通过"          "$(grep -c '底盘完整' "$out")" "1"
 
 echo "== [4a/7] 编译逻辑 =="
 chk "限定只编 plugin 模块"        "$(grep -c -- '-DENABLE_MODULES=plugin' "$CMAKE_STUB_LOG")" "1"
-chk "传入了 VERSION"              "$(grep -c -- '-DVERSION=1.2.3' "$CMAKE_STUB_LOG")" "1"
-chk "传入了 GIT_REVISION"         "$(grep -c -- '-DGIT_REVISION=deadbeef' "$CMAKE_STUB_LOG")" "1"
+chk "插件与 lib 都传了 VERSION"   "$(grep -c -- '-DVERSION=0.0.0' "$CMAKE_STUB_LOG")" "2"
+chk "lib 装进用户前缀"            "$(grep -c -- "-DCMAKE_INSTALL_PREFIX=$HOME/src/caelestia-prefix" "$CMAKE_STUB_LOG")" "1"
+chk "lib 不写 /etc/sudoers.d"     "$(grep -c -- '-DINSTALL_SUDOERS=OFF' "$CMAKE_STUB_LOG")" "1"
+chk "插件从前缀找 lib"            "$(grep -c -- "-DCMAKE_PREFIX_PATH=$HOME/src/caelestia-prefix" "$CMAKE_STUB_LOG")" "1"
+chk "应用了本地补丁"              "$(grep -c '已应用本地补丁' "$out")" "1"
+chk "传入了 GIT_REVISION"         "$(grep -c -- '-DGIT_REVISION=deadbeef' "$CMAKE_STUB_LOG")" "2"
 chk "产物自检通过"                "$(grep -c '编译完成' "$out")" "1"
 
 echo "== [5/7] 部署结果（chezmoi 前缀）=="
@@ -274,7 +307,7 @@ chk "venv 装了 kde-material-you-colors" \
 
 # ================== 第二轮：构建目录指向旧源码路径 ==================
 out2="$ROOT/install2.log"
-rm -f "$HOME/src/caelestia-build/.overlay-stamp"
+rm -f "$HOME/src/caelestia-build/.build-stamp"
 printf 'CMAKE_HOME_DIRECTORY:INTERNAL=%s\n' \
        "$HOME/.config/quickshell/caelestia" > "$HOME/src/caelestia-build/CMakeCache.txt"
 rc2="$(run_install "$out2")"
@@ -297,9 +330,8 @@ rc3="$(run_install "$out3")"
 
 echo "== 幂等 =="
 chk "第三轮退出码 0"        "$rc3" "0"
-# ⚠ 不能用 `grep -c '已编译'`：[7/7] 的指引文本里也有「已编译到 …」，会误计。
-#   用带冒号的完整串，只命中 [4a/7] 的跳过分支。
-chk "编译被跳过"            "$(grep -c '已编译: ' "$out3")" "1"
+chk "插件编译被跳过"        "$(grep -c '插件已是最新' "$out3")" "1"
+chk "lib 编译被跳过"        "$(grep -c 'caelestia-lib 已是' "$out3")" "1"
 chk "没再触发重建"          "$(grep -c '源码路径已变' "$out3")" "0"
 
 echo "== [5/7] .chezmoiignore 与幂等 =="

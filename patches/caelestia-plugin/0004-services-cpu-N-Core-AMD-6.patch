@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: dotfiles <dotfiles@localhost>
+Date: Mon, 21 Dec 2026 22:29:30 +0800
+Subject: [PATCH 4/4] =?UTF-8?q?services(cpu):=20=E5=9E=8B=E5=8F=B7?=
+ =?UTF-8?q?=E6=B8=85=E6=B4=97=E5=85=88=E5=8C=B9=E9=85=8D=20N-Core=EF=BC=8C?=
+ =?UTF-8?q?=E9=81=BF=E5=85=8D=20AMD=20=E6=AE=8B=E7=95=99=20"6-"?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ plugin/src/Caelestia/Services/cpu.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/plugin/src/Caelestia/Services/cpu.cpp b/plugin/src/Caelestia/Services/cpu.cpp
+index 4569c9c0..593c97d0 100644
+--- a/plugin/src/Caelestia/Services/cpu.cpp
++++ b/plugin/src/Caelestia/Services/cpu.cpp
+@@ -108,7 +108,9 @@ void Cpu::refreshTemperature() {
+ 
+ QString Cpu::cleanName(QString s) {
+     static const QRegularExpression k_noise(
+-        u"\\(R\\)|\\(TM\\)|CPU|\\d+(?:th|nd|rd|st) Gen |Core |Processor"_s, QRegularExpression::CaseInsensitiveOption);
++        // "\d+-Core" first (AMD: "Ryzen 5 5600 6-Core Processor"), otherwise "Core " is
++        // stripped alone and leaves a dangling "6-".
++        u"\\(R\\)|\\(TM\\)|CPU|\\d+(?:th|nd|rd|st) Gen |\\d+-Core|Core |Processor"_s, QRegularExpression::CaseInsensitiveOption);
+     static const QRegularExpression k_spaces(u"\\s+"_s);
+ 
+     s.replace(k_noise, {});

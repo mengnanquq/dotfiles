@@ -125,29 +125,24 @@ import path 的注入有两个来源：会话自启走 `start_quickshell.sh`（�
 # 1) 重跑安装器（[4a/7] 会拉源码 + 编译）
 cd ~/dotfiles && ./install.sh install
 
-# 2) 手动编译（需要 libqalculate / aubio / libpipewire / libcava 等依赖）
-sudo pacman -S --needed aubio libpipewire libqalculate lm_sensors fftw spirv-tools
-paru -S --needed libcava qt6-m3shapes-git
-# 源码在 ~/src/caelestia-plugin-src（**不是** ~/.config/quickshell/caelestia ——
-# 那里是 quickshell 的配置命名空间，只该放真正要运行的 shell）
-# ⚠ 必须用固定提交：上游 HEAD 自 691289d4 起依赖外部 caelestia 库，CMake 会报
-# 「Could not find a package configuration file provided by "caelestia"」。
-# 版本与 lib/15-python.sh 的 CAELESTIA_PLUGIN_REV 保持一致。
-mkdir -p ~/src/caelestia-plugin-src && cd ~/src/caelestia-plugin-src && git init -q \
-  && git remote add origin https://github.com/caelestia-dots/shell.git \
-  && git fetch --depth=1 origin 886941fe29f8bcefe0a0d2cddeb6bd3ed0eee20e && git checkout FETCH_HEAD
-# 再把仓库覆盖层（汉化、Intel xe GPU 修补等）拷进去
-cp -a ~/dotfiles/config/desktop/quickshell/caelestia/. ~/src/caelestia-plugin-src/
-cmake -S ~/src/caelestia-plugin-src -B ~/src/caelestia-build -G Ninja \
-      -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_MODULES=plugin \
-      -DVERSION=0.0.0 -DGIT_REVISION=unknown
-cmake --build ~/src/caelestia-build
+# 2) 只重编插件（同安装器 [4a/7]：先编 caelestia-lib，再拉上游 main + 打本地补丁 + 编插件）
+cd ~/dotfiles && bash -c 'source install.sh >/dev/null; install_caelestia_plugin'
+#    上游新提交编不过时临时回退：CAELESTIA_PLUGIN_REV=<提交> / CAELESTIA_LIB_REV=<提交>
+#    只用已拉下来的源码重编、不联网：CAELESTIA_UPDATE=0
+#
+#    依赖：aubio libpipewire libqalculate lm_sensors fftw spirv-tools
+#          ffmpeg tomlplusplus wayland-protocols qt6-wayland，AUR：libcava qt6-m3shapes-git
+#    目录：~/src/caelestia-lib-src → ~/src/caelestia-prefix（lib，用户前缀，不需要 root）
+#          ~/src/caelestia-plugin-src → ~/src/caelestia-build/qml（插件）
+#    本地补丁：patches/caelestia-plugin/*.patch，按文件名顺序 git apply；
+#    打不上会直接报出是哪个补丁（上游改了同一处），在源码目录手动合并后
+#    `git diff` 重新生成该补丁即可。
 ```
 
 > `-DENABLE_MODULES=plugin` 不能省：上游根 CMakeLists 默认
 > `ENABLE_MODULES="extras;plugin;shell"`，`shell` 会编译整个 caelestia 桌面 shell
 > 应用 —— 我们只要 QML 模块（`Caelestia.Config` / `.Services` / `.Components` /
-> `.Images` / `.Models` / `.Blobs` / `.I18n`），它们全在 `plugin/` 下。
+> `.Multimedia` / `.Models` / `.Blobs` / `.I18n`），它们全在 `plugin/` 下。
 > 省掉这一项会白编几分钟、还多一堆只有 shell 才需要的依赖。
 >
 > 另：如果之前用旧路径（`~/.config/quickshell/caelestia`）编过，

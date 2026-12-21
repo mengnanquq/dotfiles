@@ -120,56 +120,125 @@ install_quickshell() {
     rm -rf "$src"
 }
 
+# Caelestia QML 插件跟随上游 main 编译，本地改动以补丁形式叠加。
+#
+# 上游自 691289d4（2026-12-21）起依赖独立的 caelestia-dots/lib
+# （plugin/CMakeLists.txt 第一行 find_package(caelestia REQUIRED)），
+# 所以分两步：先编 lib 装进用户前缀，再编插件。全程不需要 root。
+#
+#   lib 源码   ~/src/caelestia-lib-src
+#   lib 前缀   ~/src/caelestia-prefix（libcaelestia.so + cmake 包 + Caelestia.Ipc）
+#   插件源码   ~/src/caelestia-plugin-src
+#   插件产物   ~/src/caelestia-build/qml   ← start_quickshell.sh / fish 注入 QML2_IMPORT_PATH
+#
+# 插件 .so 的 RUNPATH 由 CMake 写入前缀的 lib/，运行时不用 LD_LIBRARY_PATH。
+#
+# 本地改动放在仓库 patches/caelestia-plugin/*.patch（git format-patch 格式），
+# 每次编译前对上游干净源码按序 git apply。补丁打不上 = 上游改到了同一处，
+# 此时直接失败并指出是哪个补丁，不会像整份覆盖文件那样静默冲掉上游改动。
+#
+# 可选环境变量：
+#   CAELESTIA_LIB_REV / CAELESTIA_PLUGIN_REV   默认 main；需要回退时填 commit/tag
+#   CAELESTIA_UPDATE=0                         不拉上游，只用本地已有源码重编
+CAELESTIA_PREFIX="$HOME/src/caelestia-prefix"
+
+# 把 $1 目录同步到上游 $2 仓库的 $3（分支/提交），丢弃本地改动。
+_caelestia_sync_src() {
+    local dir="$1" url="$2" rev="$3"
+    if [[ ! -d "$dir/.git" ]]; then
+        rm -rf "$dir"
+        mkdir -p "$dir"
+        git -C "$dir" init -q
+        git -C "$dir" remote add origin "$url"
+    elif [[ "${CAELESTIA_UPDATE:-1}" == "0" ]]; then
+        git -C "$dir" reset -q --hard && git -C "$dir" clean -qfdx
+        return 0
+    fi
+    git -C "$dir" fetch -q --depth=1 origin "$rev" \
+        && git -C "$dir" checkout -q --force FETCH_HEAD \
+        && git -C "$dir" clean -qfdx
+}
+
+install_caelestia_lib() {
+    local src="$HOME/src/caelestia-lib-src"
+    local build="$HOME/src/caelestia-lib-build"
+    local rev="${CAELESTIA_LIB_REV:-main}"
+
+    say "    同步 caelestia-dots/lib（$rev）"
+    _caelestia_sync_src "$src" https://github.com/caelestia-dots/lib.git "$rev" \
+        || die "拉取 caelestia-dots/lib 失败（检查网络后重试）。"
+
+    local head; head="$(git -C "$src" rev-parse HEAD)"
+    local stamp="$CAELESTIA_PREFIX/.rev"
+    if [[ -f "$stamp" && "$(cat "$stamp")" == "$head" ]] \
+        && [[ -f "$CAELESTIA_PREFIX/lib/cmake/caelestia/caelestiaConfig.cmake" ]]; then
+        echo "    caelestia-lib 已是 ${head:0:7}"
+        return 0
+    fi
+
+    # INSTALL_SUDOERS=OFF：lib 默认往 /etc/sudoers.d 装主题助手的免密规则，
+    # 用户前缀安装既写不进去也不该写；只影响 caelestia 自己的主题联动，与插件无关。
+    # INSTALL_QMLDIR=qml：Caelestia.Ipc 落到前缀内，不碰 /usr/lib/qt6/qml。
+    local args=(
+        -S "$src" -B "$build" -G Ninja
+        -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        -DCMAKE_INSTALL_PREFIX="$CAELESTIA_PREFIX"
+        -DCMAKE_INSTALL_LIBDIR=lib
+        -DINSTALL_QMLDIR=qml
+        -DINSTALL_SUDOERS=OFF
+        -DVERSION=0.0.0 -DGIT_REVISION="$head" -DDISTRIBUTOR=dotfiles
+    )
+    say "    编译 caelestia-lib ${head:0:7}"
+    cmake "${args[@]}" || die "caelestia-lib CMake 配置失败，见上方输出（依赖：ffmpeg tomlplusplus wayland-protocols qt6-wayland）。"
+    cmake --build "$build" --parallel || die "caelestia-lib 编译失败，见上方输出。"
+    rm -rf "$CAELESTIA_PREFIX"
+    cmake --install "$build" >/dev/null || die "caelestia-lib 安装到 $CAELESTIA_PREFIX 失败。"
+    printf '%s\n' "$head" > "$stamp"
+}
+
 install_caelestia_plugin() {
     local src="$HOME/src/caelestia-plugin-src"
     local build="$HOME/src/caelestia-build"
+    local rev="${CAELESTIA_PLUGIN_REV:-main}"
+    local patches="$SRC/patches/caelestia-plugin"
 
-    # 1) 插件源码来源：浅拉取一份独立的源码树。只用到 plugin/ 子目录
-    #    （编译时由 -DENABLE_MODULES=plugin 限定，见第 3 步），
-    #    不需要 caelestia 的 shell 本体。
-    #    ⚠ 必须钉死提交：上游 691289d4（2026-12-21，refactor: use lib in
-    #    multimedia module）起 plugin/CMakeLists.txt 改成 find_package(caelestia)，
-    #    依赖一个另行安装的库，跟 HEAD 会直接 CMake 配置失败。覆盖层里的
-    #    Services/*.cpp 也是对着这个版本改的。升级时连覆盖层一起核对。
-    local pin="${CAELESTIA_PLUGIN_REV:-886941fe29f8bcefe0a0d2cddeb6bd3ed0eee20e}"
-    if [[ ! -d "$src/plugin" ]]; then
-        say "    拉取 caelestia 源码 ${pin:0:7}（为编译 Caelestia QML 插件）"
-        mkdir -p "$src"
-        { git -C "$src" init -q \
-            && git -C "$src" remote add origin https://github.com/caelestia-dots/shell.git \
-            && git -C "$src" fetch -q --depth=1 origin "$pin" \
-            && git -C "$src" checkout -q FETCH_HEAD; } \
-            || die "拉取 caelestia-dots/shell@${pin:0:7} 失败（Caelestia 插件源码，检查网络后重试）。"
-    else
-        echo "    已存在插件源码: $src/plugin"
+    have cmake && have ninja || die "缺少 cmake/ninja，无法编译 Caelestia 插件（end4-pC 锁屏硬依赖）。"
+    install_caelestia_lib
+
+    say "    同步 caelestia-dots/shell（$rev）"
+    _caelestia_sync_src "$src" https://github.com/caelestia-dots/shell.git "$rev" \
+        || die "拉取 caelestia-dots/shell 失败（Caelestia 插件源码，检查网络后重试）。"
+    local head; head="$(git -C "$src" rev-parse HEAD)"
+
+    # 本地补丁：按文件名顺序打。--check 先行，失败时源码保持干净。
+    local p n=0 patch_hash=""
+    if compgen -G "$patches/*.patch" >/dev/null; then
+        for p in "$patches"/*.patch; do
+            if ! git -C "$src" apply --check "$p" 2>/dev/null; then
+                git -C "$src" apply --check -v "$p" || true
+                die "补丁 $(basename "$p") 打不上上游 ${head:0:7}：上游改了同一处代码。
+    处理：在 $src 里手动合并后 git diff 重新生成该补丁；
+    或临时回退上游：CAELESTIA_PLUGIN_REV=<上次能用的提交> 重跑。"
+            fi
+            git -C "$src" apply "$p"
+            n=$((n + 1))
+        done
+        patch_hash="$(cat "$patches"/*.patch | sha256sum | cut -c1-16)"
+        echo "    已应用本地补丁 $n 个"
     fi
 
-    # 2) 本地覆盖层（汉化 po / 改过的 CMakeLists / Services 修补：
-    #    cava 命名空间、Intel xe 的 GPU 温度(pkg)与使用率(fdinfo)、GPU/CPU 型号清洗）。
-    #    ⚠ 必须在编译前应用：晚一步这些文件赶不上这次编译，翻译会静默不生效。
-    local overlay="$SRC/config/desktop/quickshell/caelestia"
-    local ovl_hash=""
-    if [[ -d "$overlay" ]]; then
-        while IFS= read -r -d '' rel; do
-            mkdir -p "$src/$(dirname "${rel#./}")"
-            cp -a "$overlay/$rel" "$src/${rel#./}"
-        done < <(cd "$overlay" && find . -type f -print0)
-        ovl_hash="$(cd "$overlay" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)"
-        echo "    已应用 caelestia 覆盖层（$(cd "$overlay" && find . -type f | wc -l) 个文件）"
-    fi
-
-    # 幂等：已有 .so 且覆盖层 hash 未变才跳过。只看 .so 会漏掉
-    # po/CMakeLists 的改动，静默停留在旧版本。
-    local stamp="$build/.overlay-stamp"
+    # 幂等：上游提交、lib 提交、补丁内容都没变就跳过编译。
+    local lib_head; lib_head="$(cat "$CAELESTIA_PREFIX/.rev" 2>/dev/null)"
+    local want="$head $lib_head $patch_hash"
+    local stamp="$build/.build-stamp"
     if compgen -G "$build/qml/Caelestia/*.so" >/dev/null \
-        && [[ -f "$stamp" && "$(cat "$stamp")" == "$ovl_hash" ]]; then
-        echo "    已编译: $build/qml（覆盖层无变化）"
+        && [[ -f "$stamp" && "$(cat "$stamp")" == "$want" ]]; then
+        echo "    插件已是最新（shell ${head:0:7} / lib ${lib_head:0:7}）"
         return 0
     fi
 
     # CMakeCache.txt 记录上次的源码目录。源码位置换过后复用旧构建目录，
-    # CMake 会拿缓存里的老路径找 CMakeLists，表现为配置失败或链接到
-    # 已删除的目标文件。不匹配就整个清掉重配。
+    # CMake 会拿缓存里的老路径找 CMakeLists。不匹配就整个清掉重配。
     if [[ -f "$build/CMakeCache.txt" ]]; then
         local _cached_src
         _cached_src="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$build/CMakeCache.txt" | head -1)"
@@ -179,38 +248,34 @@ install_caelestia_plugin() {
         fi
     fi
 
-    have cmake && have ninja || die "缺少 cmake/ninja，无法编译 Caelestia 插件（end4-pC 锁屏硬依赖）。"
-    # 上游 CMakeLists 用 git describe / rev-parse 取 VERSION 和 GIT_REVISION，
-    # 任一为空就 FATAL_ERROR。shallow clone 没有 tag，源码若被拷贝则无 .git。
-    # 这里显式算好传入，绕开 CMakeLists 里的 git 调用。
-    ( cd "$src" && git fetch --tags --depth=1 --quiet 2>/dev/null ) || true
-    local _cv="" _rev=""
-    _cv="$(cd "$src" && git describe --tags --abbrev=0 2>/dev/null || true)"
-    _rev="$(cd "$src" && git rev-parse HEAD 2>/dev/null || true)"
-    [[ -z "$_cv" ]] && _cv="0.0.0"
-    [[ -z "$_rev" ]] && _rev="unknown"
-    say "    编译 Caelestia QML 插件（约 1-3 分钟），version=$_cv rev=${_rev:0:7}"
-    # -DENABLE_MODULES=plugin 是必须的。上游默认编 extras;plugin;shell，
-    # shell 会 add_subdirectory 整个桌面应用。我们只要 plugin/ 下的 QML 模块，
-    # 不限定会白编一个用不到的 shell。
+    say "    编译 Caelestia QML 插件 ${head:0:7}（约 1-3 分钟）"
+    # -DENABLE_MODULES=plugin：上游默认还会装 shell 本体，我们只要 plugin/。
+    # VERSION / GIT_REVISION 显式传入：浅拉取没有 tag，CMake 自己取会 FATAL_ERROR。
+    # -isystem 前缀/include：上游 Settings 等模块的**公开头文件**引用了
+    #   <caelestia/utils/filewatcher.hpp>，但只 PRIVATE 链接 caelestia::caelestia，
+    #   依赖它的 State 等模块拿不到这个 include 目录。lib 装在 /usr 时被系统
+    #   路径掩盖，装在用户前缀就会 "No such file"。
     local _cmake_args=(
         -S "$src" -B "$build" -G Ninja
         -DCMAKE_BUILD_TYPE=RelWithDebInfo
         -DENABLE_MODULES=plugin
-        -DVERSION="${_cv#v}" -DGIT_REVISION="$_rev"
+        -DCMAKE_PREFIX_PATH="$CAELESTIA_PREFIX"
+        -DCMAKE_CXX_FLAGS="-isystem $CAELESTIA_PREFIX/include"
+        -DVERSION=0.0.0 -DGIT_REVISION="$head" -DDISTRIBUTOR=dotfiles
     )
     cmake "${_cmake_args[@]}" \
         || die "Caelestia 插件 CMake 配置失败，见上方输出。"
     cmake --build "$build" --parallel \
-        || die "Caelestia 插件编译失败，见上方输出。手动重试：cmake ${_cmake_args[*]} && cmake --build $build"
+        || die "Caelestia 插件编译失败，见上方输出。
+    若是上游新提交引入的问题，可临时回退：CAELESTIA_PLUGIN_REV=<上次能用的提交> 重跑。"
 
     # 产物自检。少了它，一次没真正产出的编译会写下 stamp，
     # 下一轮被当成已编译跳过，插件永远不存在且静默。
     if ! compgen -G "$build/qml/Caelestia/*.so" >/dev/null; then
         die "编译结束但 $build/qml/Caelestia/*.so 不存在 —— 插件没有真正产出，见上方 cmake 输出。"
     fi
-    printf '%s\n' "$ovl_hash" > "$stamp"
-    echo "    编译完成: $build/qml（由 fish/config.fish 与 start_quickshell.sh 自动加载）"
+    printf '%s\n' "$want" > "$stamp"
+    echo "    编译完成: $build/qml（shell ${head:0:7} / lib ${lib_head:0:7}，由 start_quickshell.sh 与 fish 自动加载）"
 }
 
 install_end4pc_shell() {

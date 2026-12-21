@@ -1,6 +1,8 @@
 import QtQuick
 import Quickshell
-import Caelestia.Images
+
+// 上游已删除 Caelestia.Images（691289d4），IUtils.urlForPath 随之消失；
+// 与 lock/caelestia/components/CachingImage.qml 一样改用 Qt.resolvedUrl。
 
 Image {
     id: root
@@ -9,7 +11,7 @@ Image {
 
     asynchronous: true
     fillMode: Image.PreserveAspectCrop
-    source: IUtils.urlForPath(path, fillMode)
+    source: root.path.length > 0 ? Qt.resolvedUrl(root.path) : ""
     sourceSize: {
         const dpr = (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1;
         return Qt.size(width * dpr, height * dpr);

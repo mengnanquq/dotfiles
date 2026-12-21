@@ -111,7 +111,7 @@ skip_by_compositor() {
 #
 # 三个 shell 的差异层位置不同：
 #   end4-PC     config/desktop/quickshell/end4-PC/**（差异层）
-#   caelestia   shell 本体由 [4b/7] clone；仓库里的 caelestia/ 只是覆盖层
+#   caelestia   shell 本体由 [4b/7] clone；插件的本地改动在 patches/caelestia-plugin/
 #   dms         config/desktop/DankMaterialShell/**（插件）
 # 选了一个就不部署另一个的差异层。illogical-impulse 是 end4-PC 的配置目录。
 #
