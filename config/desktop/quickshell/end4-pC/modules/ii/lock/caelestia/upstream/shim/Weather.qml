@@ -3,30 +3,42 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import qs.services
+import qs.modules.common
 
 /**
- * 上游 `Weather` → 本仓库 `Weather`。
+ * 上游 `Weather` → 本仓库 `Weather`（services/Weather.qml，OpenWeather 当前天气）。
  *
- * 两边成员名不完全一致：上游是 temp / icon / description / forecast /
- * hourlyForecast / formatTemp / reload，本仓库的字段结构不同。
- * 这里逐个适配；本仓库确实没有的字段返回空值，让天气卡显示占位而不是崩掉。
+ * 之前这里读的是 Weather.weather.current —— 本仓库的服务根本没有 `weather`
+ * 属性，数据在 Weather.data 里，所以天气卡永远是「--°」。现在直接映射 data。
+ * 本仓库只拉当前天气，没有逐日/逐小时预报，forecast/hourlyForecast 为空数组。
  */
 Singleton {
     id: root
 
-    readonly property var current: Weather.weather ? Weather.weather.current : null
+    readonly property var d: Weather.data
+    readonly property bool hasData: d !== null && d !== undefined && d.rawTemp !== undefined
 
-    readonly property real temp: current ? (current.temp ?? 0) : 0
-    readonly property string description: current ? (current.description ?? "") : ""
-    readonly property string icon: current ? (current.icon ?? "") : ""
-    readonly property var forecast: Weather.weather ? Weather.weather.daily : []
-    readonly property var hourlyForecast: Weather.weather ? Weather.weather.hourly : []
+    readonly property string temp: hasData ? formatTemp(d.rawTemp) : "--°"
+    readonly property string feelsLike: hasData ? formatTemp(d.rawFeels) : "--"
+    readonly property string description: hasData ? (d.description ?? "") : ""
+    readonly property string icon: hasData ? Icons.getWeatherIcon(d.wCode) : "cloud_off"
+    readonly property string city: hasData ? (d.city ?? "") : ""
+    readonly property string sunrise: hasData ? (d.sunrise ?? "--") : "--"
+    readonly property string sunset: hasData ? (d.sunset ?? "--") : "--"
+    // Strings.percent 期望 0~1 的小数
+    readonly property real humidity: hasData ? (d.rawHumidity ?? 0) / 100 : 0
+    // OpenWeather metric 风速是 m/s，卡片文案是 km/h
+    readonly property real windSpeed: hasData ? Math.round((d.rawWind ?? 0) * 3.6) : 0
+    readonly property var forecast: []
+    readonly property var hourlyForecast: []
 
-    function formatTemp(value) {
+    function formatTemp(value, _unused) {
+        if (value === undefined || value === null || isNaN(Number(value)))
+            return "--°";
         return Math.round(Number(value)) + "°";
     }
 
     function reload() {
-        Weather.reload();
+        Weather.getData();
     }
 }
