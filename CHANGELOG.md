@@ -2,6 +2,53 @@
 
 > 本文件记录所有历史变更。用法说明见 [README.md](README.md)。
 
+## 2026-12-22
+
+### 天气卡片永远「--°」、中文城市名查不到
+
+**根因**（三层叠加）：
+
+1. OpenWeather 的 `q=` 不认中文城市名（`德阳` → `city not found`）。
+2. 默认 `enableGPS=true`，但没装 geoclue 时 `PositionSource` 永远拿不到坐标
+   （`Nothing to geocode`）。
+3. Caelestia 仪表盘/锁屏的 `shim/Weather.qml` 读 `Weather.weather.current`，
+   而 `services/Weather.qml` 根本没有 `weather` 属性，数据在 `Weather.data`；
+   另外 `Icons.getWeatherIcon` 查的是 wttr.in(WWO) 代码表，传进去的却是
+   OpenWeather condition id，图标恒为晴。
+
+**修复**：`services/Weather.qml` 先走 `/geo/1.0/direct` 把城市名换成经纬度
+（按城市名缓存），请求加 `lang=zh_cn`，condition id 换算成 WWO 代码，并导出
+`rawTemp/rawFeels/rawHumidity/rawWind`；两份 shim 改为直接映射 `Weather.data`。
+预报（daily/hourly）本仓库没有数据源，仍为空。
+
+### 浅色模式下设置面板、GTK 应用文字看不清
+
+- `matugen/config.toml`：`contrast` 0.3 → 0.0。浅色模式下 0.3 把
+  `on_*_container` 压成纯白、`*_container` 压成中灰。
+- `gtk-3.0` / `gtk-4.0` `settings.ini`、`xsettingsd.conf`：去掉
+  `prefer-dark-theme=true` 与 `adw-gtk3-dark`。明暗由 `switchwall.sh` 写的
+  gsettings `color-scheme` 决定，这里写死深色会让 GTK3 应用在浅色桌面里
+  拿到深色主题的浅色前景。
+- `matugen/templates/gtk-4.0/gtk.css`：`.boxed-list row` 的卡片底色把 `.osd`
+  容器里的行也刷成浅色，libadwaita 的 osd 是固定白字（Tsukimi 播放器
+  高级设置侧栏）。osd 内的行改用半透明白叠加。
+
+### 字体：面板数字消失、整片回退到 Noto Sans CJK TC
+
+Caelestia 插件 Body/Title/Label 默认 `GoogleSansFlex`，缺字体时 fontconfig 回退到
+Noto Sans CJK，插件仍按 Google Sans Flex 设 `opsz`/`wght` 可变轴，数字整片不画。
+`font_aur_pkgs` 补上 `ttf-google-sans`、`ttf-google-sans-flex-variable`、
+`ttf-readex-pro`、`ttf-harmonyos-sans`；`dotctl_setup_runtime` 把 end4-pC 自带的
+Material Symbols / 手写体装进 `~/.local/share/fonts/end4-assets/`，并从
+google/fonts 下载 Space Grotesk（AUR 包已空仓）。
+
+### 蓝牙耳机频繁从 LDAC 掉到 mSBC
+
+WirePlumber 默认 `bluetooth.autoswitch-to-headset-profile=true`：只要有程序在录音
+（音频可视化、songrec 等常驻）就把耳机切到 HFP。新增
+`wireplumber/wireplumber.conf.d/52-bluez-no-autoswitch.conf` 关掉它；需要耳机
+麦克风时在 pavucontrol 手动切 Headset Head Unit。
+
 ## 2026-12-21
 
 ### PipeWire 空转吃满一个核（rnnoise 与 EasyEffects 成环）
