@@ -227,8 +227,17 @@ font_pacman_pkgs() {
 
 # ⚠ AUR 包名不规则：上游 README 写的 ttf-maplemononormal-nf-cn 并不存在，
 #   实际是 maplemononormal-nf-cn（无 ttf- 前缀）。
+#
+# end4-pC / Caelestia 面板硬编码的字体（缺了会整段回退到 Noto Sans CJK，
+# Caelestia 仪表盘的数字还会因可变字体轴设到回退字体上而整片消失）：
+#   ttf-google-sans                 illogical-impulse 的 main/numbers/title
+#   ttf-google-sans-flex-variable   Caelestia 插件 Body/Title/Label 默认 GoogleSansFlex
+#   ttf-readex-pro                  appearance.fonts.reading
+#   ttf-harmonyos-sans              fontconfig sans-serif 中文首选（鸿蒙黑体）
+# Space Grotesk 的 AUR 包已空仓，由 dotctl_setup_runtime 从 google/fonts 下载。
 font_aur_pkgs() {
     printf '%s\n' otf-misans maple-mono-nf-cn-unhinted maplemononormal-nf-cn \
-        ttf-lxgw-wenkai ttf-lxgw-wenkai-screen ttf-lxgw-wenkai-tc
+        ttf-lxgw-wenkai ttf-lxgw-wenkai-screen ttf-lxgw-wenkai-tc \
+        ttf-google-sans ttf-google-sans-flex-variable ttf-readex-pro ttf-harmonyos-sans
 }
 

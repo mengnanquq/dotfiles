@@ -359,6 +359,30 @@ if fonts_enabled; then
     fi
 fi
 
+# end4-pC 自带的 Material Symbols / 手写体只被 FontLoader 加载，系统里查不到；
+# Caelestia 插件与 fontconfig 回退链按族名找字体，所以装一份到用户字体目录。
+# Space Grotesk（appearance.fonts.expressive）AUR 包已空仓，从 google/fonts 取。
+if fonts_enabled; then
+    qs_fonts="$HOME/.config/quickshell/end4-pC/assets/fonts"
+    if [[ -d "$qs_fonts" ]]; then
+        mkdir -p "$HOME/.local/share/fonts/end4-assets"
+        cp -n "$qs_fonts"/*.ttf "$HOME/.local/share/fonts/end4-assets/" 2>/dev/null || true
+        [[ -d "$qs_fonts/handwriting" ]] &&
+            cp -rn "$qs_fonts/handwriting" "$HOME/.local/share/fonts/end4-assets/" 2>/dev/null || true
+    fi
+    space_grotesk="$HOME/.local/share/fonts/SpaceGrotesk/SpaceGrotesk[wght].ttf"
+    if [[ ! -e "$space_grotesk" ]]; then
+        mkdir -p "${space_grotesk%/*}"
+        if have curl && curl -fsSL --retry 3 -o "$space_grotesk" \
+            'https://github.com/google/fonts/raw/main/ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf'; then
+            echo "    已下载 Space Grotesk"
+        else
+            rm -f "$space_grotesk"
+            warn "Space Grotesk 下载失败；expressive 字体会回退"
+        fi
+    fi
+fi
+
 # pacman 装字体有 hook 会跑 fc-cache，这里兜底一次，
 # 让手动放进 ~/.local/share/fonts/ 的字体也能生效。
 if have fc-cache; then
