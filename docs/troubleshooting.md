@@ -130,7 +130,14 @@ sudo pacman -S --needed aubio libpipewire libqalculate lm_sensors fftw spirv-too
 paru -S --needed libcava qt6-m3shapes-git
 # 源码在 ~/src/caelestia-plugin-src（**不是** ~/.config/quickshell/caelestia ——
 # 那里是 quickshell 的配置命名空间，只该放真正要运行的 shell）
-git clone --depth=1 https://github.com/caelestia-dots/shell.git ~/src/caelestia-plugin-src
+# ⚠ 必须用固定提交：上游 HEAD 自 691289d4 起依赖外部 caelestia 库，CMake 会报
+# 「Could not find a package configuration file provided by "caelestia"」。
+# 版本与 lib/15-python.sh 的 CAELESTIA_PLUGIN_REV 保持一致。
+mkdir -p ~/src/caelestia-plugin-src && cd ~/src/caelestia-plugin-src && git init -q \
+  && git remote add origin https://github.com/caelestia-dots/shell.git \
+  && git fetch --depth=1 origin 886941fe29f8bcefe0a0d2cddeb6bd3ed0eee20e && git checkout FETCH_HEAD
+# 再把仓库覆盖层（汉化、Intel xe GPU 修补等）拷进去
+cp -a ~/dotfiles/config/desktop/quickshell/caelestia/. ~/src/caelestia-plugin-src/
 cmake -S ~/src/caelestia-plugin-src -B ~/src/caelestia-build -G Ninja \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo -DENABLE_MODULES=plugin \
       -DVERSION=0.0.0 -DGIT_REVISION=unknown

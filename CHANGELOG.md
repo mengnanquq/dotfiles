@@ -2,6 +2,56 @@
 
 > 本文件记录所有历史变更。用法说明见 [README.md](README.md)。
 
+## 2026-12-21
+
+### PipeWire 空转吃满一个核（rnnoise 与 EasyEffects 成环）
+
+**现象**：`pipewire` 常驻 ~90% CPU，`pipewire-pulse` / `easyeffects` /
+`wireplumber` 各 15–40%；`pactl subscribe` 里同一个 source-output
+（`Noise Canceling source`）每秒上千次 `change`。
+
+**根因**：`pipewire.conf.d/99-input-denoising.conf` 的 rnnoise filter-chain
+没指定采集目标，capture 端跟随**默认输入源**；EasyEffects 运行时默认输入源
+就是 `easyeffects_source`。没有物理麦克风时（蓝牙耳机在 A2DP、板载输入
+profile=off），EasyEffects 又把唯一的真实 Audio/Source —— `rnnoise_source`
+—— 当成自己的输入，于是：
+
+    easyeffects_source → capture.rnnoise_source → rnnoise_source
+           ↑                                          ↓
+           └──── ee_sie_output_level ← ee_sie_spectrum ┘
+
+首尾相接，图一直在重新协商格式（EnumFormat/IO/Meta 参数风暴）。
+
+**修复**：删除该 filter-chain，`noise-suppression-for-voice` 也从
+`fixed_pacman_pkgs` 移除。两层降噪本来就是重复的 —— EasyEffects 自带
+RNNoise 插件，需要麦克风降噪在 EasyEffects 的输入效果里加即可。
+
+**已部署机器**：`./install.sh update` 会按清单把
+`~/.config/pipewire/pipewire.conf.d/99-input-denoising.conf` 移进备份目录；
+之后 `systemctl --user restart pipewire pipewire-pulse wireplumber` 生效。
+`noise-suppression-for-voice` 不会被自动卸载，留着无害。
+
+### Ctrl+Super+R 重启后灵动岛点不开、锁屏失效
+
+**根因**：快捷键直接跑 `qs -c $qsConfig`，绕过了 `start_quickshell.sh`，
+拿不到它注入的 `QML2_IMPORT_PATH`。Caelestia 插件加载不到，
+`CaelestiaPluginProbe` 只打一条 WARN 就跳过「锁屏」与「灵动岛」。
+
+**修复**：`hypr/hyprland/keybinds.lua` 的 Ctrl+Super+R 改为
+`killall …; sleep 1; start_quickshell.sh`。
+
+### Caelestia 插件：钉死上游提交 + Intel Arc 修补进覆盖层
+
+- 上游 `691289d4`（2026-12-21）起 `plugin/CMakeLists.txt` 要求
+  `find_package(caelestia)`，跟 HEAD 会 CMake 失败。`install_caelestia_plugin`
+  改为浅拉取固定提交 `886941fe`（可用 `CAELESTIA_PLUGIN_REV` 覆盖）。
+- 覆盖层新增 `Services/{gpu.cpp,gpu.hpp,sensorslib.cpp,cpu.cpp}`：
+  - Intel xe 驱动的 GPU 温度报在 `pkg` 传感器上，原先只认 `edge`/`GPU core`，显示 0°C；
+  - xe 没有 `gpu_busy_percent`，改从 DRM fdinfo 的引擎周期计数推算使用率；
+  - GPU 型号先去掉 `(R)`/`(TM)` 再截括号，否则只剩 "Mesa Intel"；
+  - CPU 型号清洗先匹配 `\d+-Core`，避免 AMD 型号残留 "6-"。
+- `cavaprovider.cpp` 命名空间对齐上游 `caelestia::shell::services`。
+
 ## 2026-10-23
 
 ### GTK3 应用的右键菜单变白底

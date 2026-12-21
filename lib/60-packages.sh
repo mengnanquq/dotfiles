@@ -134,7 +134,6 @@ fixed_pacman_pkgs() {
         psmisc \
         libnotify \
         imagemagick \
-        noise-suppression-for-voice \
         ffmpeg \
         wf-recorder \
         wget \
@@ -159,7 +158,7 @@ fixed_pacman_pkgs() {
 #   procps-ng           提供 ps 命令，仪表盘系统页的进程列表依赖它
 #                       （base 组已含，这里显式声明以防万一被精简掉）。
 #   psmisc              提供 killall。hypr 的 CTRL+SUPER+R（重启 quickshell）是
-#                       hl.exec_cmd("killall ydotool qs quickshell; qs -c $qsConfig &")，
+#                       hl.exec_cmd("killall ydotool qs quickshell; sleep 1; …/start_quickshell.sh")，
 #                       这是真调用不是注释；killall 属 psmisc，与 procps-ng 的
 #                       pkill/pgrep 不是一个包，别指望顺带带入。
 #   libnotify           提供 notify-send：19 个配置文件靠它上报结果与报错
@@ -169,12 +168,10 @@ fixed_pacman_pkgs() {
 #   imagemagick         提供 magick：与上面同一个脚本的 DEPENDENCIES 里和
 #                       notify-send 并列，负责总览模糊底图的高斯模糊与填充着色
 #                       （IMG_BLUR_* / IMG_COLORIZE_*），缺了同样 exit 1。
-#   noise-suppression-for-voice
-#                       提供 LADSPA 插件 librnnoise_ladspa，
-#                       pipewire.conf.d/99-input-denoising.conf 的麦克风降噪
-#                       filter-chain 依赖它。⚠ 那个模块即使有 ifexists nofail
-#                       兜底，缺包也只是「降噪源消失」——装上它降噪才真正生效
-#                       （2026-09-30 音频全栈 failed 的根因）。
+#   （已移除 noise-suppression-for-voice：它只服务于 pipewire.conf.d/
+#    99-input-denoising.conf 的 rnnoise filter-chain，该文件已删除——
+#    没有物理麦克风时它会和 EasyEffects 输入链首尾相接成环，见 CHANGELOG
+#    2026-12-21。麦克风降噪改用 EasyEffects 自带的 RNNoise 插件。）
 #   ffmpeg              视频缩略图 / 动态取色（DMS 的 mpvpaper 视频壁纸插件依赖它）。
 #                       通用工具，别的 shell 也可能用到，保留在基础列表。
 #   wf-recorder         屏幕录制。end4-PC 的录屏实现（scripts/videos/record.sh）

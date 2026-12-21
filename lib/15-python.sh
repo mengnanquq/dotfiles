@@ -124,19 +124,28 @@ install_caelestia_plugin() {
     local src="$HOME/src/caelestia-plugin-src"
     local build="$HOME/src/caelestia-build"
 
-    # 1) 插件源码来源：浅克隆一份独立的源码树。只用到 plugin/ 子目录
+    # 1) 插件源码来源：浅拉取一份独立的源码树。只用到 plugin/ 子目录
     #    （编译时由 -DENABLE_MODULES=plugin 限定，见第 3 步），
     #    不需要 caelestia 的 shell 本体。
+    #    ⚠ 必须钉死提交：上游 691289d4（2026-12-21，refactor: use lib in
+    #    multimedia module）起 plugin/CMakeLists.txt 改成 find_package(caelestia)，
+    #    依赖一个另行安装的库，跟 HEAD 会直接 CMake 配置失败。覆盖层里的
+    #    Services/*.cpp 也是对着这个版本改的。升级时连覆盖层一起核对。
+    local pin="${CAELESTIA_PLUGIN_REV:-886941fe29f8bcefe0a0d2cddeb6bd3ed0eee20e}"
     if [[ ! -d "$src/plugin" ]]; then
-        say "    克隆 caelestia 源码（为编译 Caelestia QML 插件）"
-        mkdir -p "$(dirname "$src")"
-        git clone --depth=1 https://github.com/caelestia-dots/shell.git "$src" \
-            || die "克隆 caelestia-dots/shell 失败（Caelestia 插件源码，检查网络后重试）。"
+        say "    拉取 caelestia 源码 ${pin:0:7}（为编译 Caelestia QML 插件）"
+        mkdir -p "$src"
+        { git -C "$src" init -q \
+            && git -C "$src" remote add origin https://github.com/caelestia-dots/shell.git \
+            && git -C "$src" fetch -q --depth=1 origin "$pin" \
+            && git -C "$src" checkout -q FETCH_HEAD; } \
+            || die "拉取 caelestia-dots/shell@${pin:0:7} 失败（Caelestia 插件源码，检查网络后重试）。"
     else
         echo "    已存在插件源码: $src/plugin"
     fi
 
-    # 2) 本地覆盖层（汉化 po / 改过的 CMakeLists）。
+    # 2) 本地覆盖层（汉化 po / 改过的 CMakeLists / Services 修补：
+    #    cava 命名空间、Intel xe 的 GPU 温度(pkg)与使用率(fdinfo)、GPU/CPU 型号清洗）。
     #    ⚠ 必须在编译前应用：晚一步这些文件赶不上这次编译，翻译会静默不生效。
     local overlay="$SRC/config/desktop/quickshell/caelestia"
     local ovl_hash=""

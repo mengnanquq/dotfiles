@@ -15,6 +15,7 @@ RowLayout {
     property string currentValue: ""
     property var options: ["primary", "secondary", "tertiary", "primaryContainer", "secondaryContainer", "tertiaryContainer", "layer1", "layer0"]
     property bool showLabel: true
+    property bool showTooltip: false
     property real itemSpacing: 10
     signal selected(string newValue)
 
@@ -88,9 +89,16 @@ RowLayout {
                 }
 
                 MouseArea {
+                    id: slotArea
                     anchors.fill: parent
+                    hoverEnabled: root.showTooltip
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.selected(slot.modelData)
+                }
+
+                StyledToolTip {
+                    extraVisibleCondition: root.showTooltip && slotArea.containsMouse
+                    text: slot.modelData
                 }
             }
         }

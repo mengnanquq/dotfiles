@@ -68,7 +68,10 @@ qsBind("CTRL + SUPER + ALT + T", hl.dsp.global("quickshell:wallpaperSelectorRand
 qsBind("CTRL + SUPER + SHIFT + D", hl.dsp.global("quickshell:toggleLightDark"),
     { description = "Shell: 切换明暗模式" })
 hl.bind("CTRL + SUPER + T", function() hl.exec_cmd(qsIsAlive .. " || " .. qsScripts .. "/colors/switchwall.sh") end)
-hl.bind("CTRL + SUPER + R", function() hl.exec_cmd("killall ydotool qs quickshell; qs -c $qsConfig &") end,
+-- 必须经 start_quickshell.sh 重启：它负责注入 QML2_IMPORT_PATH（~/src/caelestia-build/qml）。
+-- 直接 `qs -c $qsConfig` 拿不到 Caelestia 插件，灵动岛与锁屏会被静默跳过。
+-- 脚本发现同配置实例仍在运行会跳过启动，所以先 killall 再等 1 秒。
+hl.bind("CTRL + SUPER + R", function() hl.exec_cmd("killall ydotool qs quickshell; sleep 1; " .. hyprScripts .. "/start_quickshell.sh") end,
     { description = "Shell: 重启组件" })
 qsBind("CTRL + SUPER + P", hl.dsp.global("quickshell:panelFamilyCycle"), { description = "Shell: 切换面板族" })
 
