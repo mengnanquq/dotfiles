@@ -664,3 +664,24 @@ tooltip {
     --scrollbar-outline-color:       {{colors.outline_variant.dark.hex}};
   }
 }
+
+/* ── osd 容器（播放器侧栏、悬浮控件等）──────────────────────────────
+ * libadwaita 的 .osd 是「深色半透明底 + 白字」，与明暗模式无关。
+ * 上面的 .boxed-list row { background: @card_bg_color } 在浅色模式下会把
+ * osd 里的列表行刷成浅色卡片，白字就看不见了（Tsukimi 播放器高级设置侧栏）。
+ * 这里让 osd 内的列表行改用半透明白叠加，保持深色底。 */
+.osd .boxed-list,
+.osd list.boxed-list {
+  background-color: transparent;
+}
+.osd .boxed-list row,
+.osd .boxed-list row:disabled {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: white;
+}
+.osd .boxed-list row.activatable:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+.osd .boxed-list row.activatable:active {
+  background-color: rgba(255, 255, 255, 0.20);
+}
