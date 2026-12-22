@@ -47,7 +47,7 @@ QtObject {
 
     // ── sensors process ───────────────────────────────────────────────────────
     property var _proc: Process {
-        command: ["sh", "-c", "sensors 2>/dev/null"]
+        command: ["sh", "-c", "LC_ALL=C.UTF-8 sensors 2>/dev/null"]
         running: false
         stdout: StdioCollector {
             onStreamFinished: root._parse(text)

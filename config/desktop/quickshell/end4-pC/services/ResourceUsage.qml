@@ -42,10 +42,13 @@ Singleton {
 
     Process {
         id: tempProc
-        command: ["bash", "-c", "sensors 2>/dev/null | grep -E 'Package id 0|Tctl|Tdie' | grep -oP '\\+\\K[0-9.]+(?=°C)' | head -1"]
+        // 会话 LANG 对应的 locale 没生成时 sensors 会退回 ASCII，输出 "80.8 C"（没有 °），
+        // 下面的匹配就落空。固定用 C.UTF-8，保证输出里有 °C。
+        command: ["bash", "-c", "LC_ALL=C.UTF-8 sensors 2>/dev/null | grep -E 'Package id 0|Tctl|Tdie' | LC_ALL=C.UTF-8 grep -oP '\\+\\K[0-9.]+(?=°C)' | head -1"]
         stdout: StdioCollector {
             onStreamFinished: {
-                root.cpuTemp = parseFloat(text.trim())
+                const t = parseFloat(text.trim())
+                if (!isNaN(t)) root.cpuTemp = t
             }
         }
     }

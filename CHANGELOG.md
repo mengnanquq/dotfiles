@@ -49,6 +49,14 @@ WirePlumber 默认 `bluetooth.autoswitch-to-headset-profile=true`：只要有程
 `wireplumber/wireplumber.conf.d/52-bluez-no-autoswitch.conf` 关掉它；需要耳机
 麦克风时在 pavucontrol 手动切 Headset Head Unit。
 
+### 资源弹窗 CPU 温度显示 NaN°C
+
+**根因**：会话 `LANG=zh_CN.UTF-8`，但系统没生成这个 locale 时，`sensors` 退回
+ASCII，输出 `80.8 C`（没有 `°`），按 `°C` 匹配落空，`parseFloat("")` 得到 NaN。
+
+**修复**：`services/ResourceUsage.qml` 与 `custom-island/ThermalService.qml` 固定用
+`LC_ALL=C.UTF-8` 跑 `sensors`；`ResourceUsage` 偶尔读不到时保留上一次的数值。
+
 ## 2026-12-21
 
 ### PipeWire 空转吃满一个核（rnnoise 与 EasyEffects 成环）
