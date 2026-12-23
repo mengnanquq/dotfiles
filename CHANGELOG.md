@@ -14,6 +14,22 @@
 **已部署机器**：跑一次 `./install.sh update --with-packages`，然后重启 quickshell
 （Ctrl+Super+R）。
 
+### 顶栏与性能页的上传速度虚高（Waydroid / Docker 下载时）
+
+**根因**：两处都把 `/proc/net/dev` 里除 `lo` 外的所有网卡相加。容器的下载在宿主机的
+网桥（`waydroid0`）和 `veth` 上记作「发送」，各记一遍，于是 12 MB/s 的下载显示成
+约 24 MB/s 的上传。
+
+**修复**：只统计物理网卡（`/sys/class/net/<iface>/device` 存在），并改为逐网卡算差值。
+
+- 顶栏：`modules/ii/bar/NetworkSpeed.qml`，每 10 秒重查网卡列表以支持热插拔。
+- 仪表盘性能页：新增插件补丁
+  `patches/caelestia-plugin/0005-services-network-physical-interfaces-only.patch`。
+
+**已部署机器**：顶栏跑 `./install.sh update` 即可；性能页要重编插件，而 `update`
+不编译插件，需跑 `./install.sh install`（补丁有变化时自动重编）。之后重启
+quickshell（Ctrl+Super+R）。
+
 ## 2026-12-22
 
 ### 天气卡片永远「--°」、中文城市名查不到

@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: dotfiles <dotfiles@localhost>
+Date: Wed, 23 Dec 2026 14:50:10 +0800
+Subject: [PATCH 5/5] =?UTF-8?q?services(network):=20=E5=8F=AA=E7=BB=9F?=
+ =?UTF-8?q?=E8=AE=A1=E7=89=A9=E7=90=86=E7=BD=91=E5=8D=A1=EF=BC=8C=E9=81=BF?=
+ =?UTF-8?q?=E5=85=8D=E7=BD=91=E6=A1=A5/veth=20=E8=BD=AC=E5=8F=91=E6=B5=81?=
+ =?UTF-8?q?=E9=87=8F=E9=87=8D=E5=A4=8D=E8=AE=A1=E5=85=A5=E4=B8=8A=E4=BC=A0?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../src/Caelestia/Services/networkusage.cpp   | 33 +++++++++++--------
+ .../src/Caelestia/Services/networkusage.hpp   | 10 ++++--
+ 2 files changed, 28 insertions(+), 15 deletions(-)
+
+diff --git a/plugin/src/Caelestia/Services/networkusage.cpp b/plugin/src/Caelestia/Services/networkusage.cpp
+index 8c0163d..95f8c69 100644
+--- a/plugin/src/Caelestia/Services/networkusage.cpp
++++ b/plugin/src/Caelestia/Services/networkusage.cpp
+@@ -7,6 +7,7 @@
+ #include <array>
+ #include <charconv>
+ #include <system_error>
++#include <utility>
+ 
+ namespace caelestia::shell::services {
+ 
+@@ -57,8 +58,9 @@ void NetworkUsage::tick() {
+     f.readLine();
+     f.readLine();
+ 
+-    quint64 totalRx = 0;
+-    quint64 totalTx = 0;
++    quint64 rxDelta = 0;
++    quint64 txDelta = 0;
++    QHash<QByteArray, Counters> counters;
+ 
+     while (!f.atEnd()) {
+         const QByteArray line = f.readLine();
+@@ -67,8 +69,11 @@ void NetworkUsage::tick() {
+             continue;
+         }
+         const QByteArray iface = line.left(splitIdx).trimmed();
+-        if (iface == QByteArrayView("lo")) {
+-            continue; // Skip loopback interface
++        // Physical interfaces only. Traffic forwarded through bridges, veths and tunnels is
++        // counted again on the physical NIC, and a container's download is the host's *transmit*
++        // on its bridge, so summing everything inflates the upload speed.
++        if (!QFile::exists(u"/sys/class/net/%1/device"_s.arg(QString::fromUtf8(iface)))) {
++            continue;
+         }
+ 
+         // Parse every counter through tx bytes to validate the row
+@@ -92,22 +97,27 @@ void NetworkUsage::tick() {
+         if (!valid)
+             continue;
+ 
+-        totalRx += static_cast<quint64>(fields[0]);
+-        totalTx += static_cast<quint64>(fields[8]);
++        const Counters current{ static_cast<quint64>(fields[0]), static_cast<quint64>(fields[8]) };
++        counters.insert(iface, current);
++
++        // Newly appeared interfaces have no baseline yet; counter resets don't count either
++        const auto prev = m_prevCounters.constFind(iface);
++        if (prev == m_prevCounters.cend())
++            continue;
++        rxDelta += current.rx >= prev->rx ? current.rx - prev->rx : 0;
++        txDelta += current.tx >= prev->tx ? current.tx - prev->tx : 0;
+     }
+     f.close();
+ 
++    m_prevCounters = std::move(counters);
++
+     if (!m_initialized) {
+-        m_prevRx = totalRx;
+-        m_prevTx = totalTx;
+         m_timer.start();
+         m_initialized = true;
+         return;
+     }
+ 
+     const qreal elapsed = static_cast<qreal>(m_timer.restart()) / 1000.0;
+-    const quint64 rxDelta = totalRx >= m_prevRx ? totalRx - m_prevRx : 0;
+-    const quint64 txDelta = totalTx >= m_prevTx ? totalTx - m_prevTx : 0;
+ 
+     m_downloadTotal += static_cast<qreal>(rxDelta);
+     m_uploadTotal += static_cast<qreal>(txDelta);
+@@ -121,9 +131,6 @@ void NetworkUsage::tick() {
+         m_uploadBuffer->push(m_uploadSpeed);
+     }
+ 
+-    m_prevRx = totalRx;
+-    m_prevTx = totalTx;
+-
+     emit changed();
+ }
+ 
+diff --git a/plugin/src/Caelestia/Services/networkusage.hpp b/plugin/src/Caelestia/Services/networkusage.hpp
+index bc4d92a..45bb2f3 100644
+--- a/plugin/src/Caelestia/Services/networkusage.hpp
++++ b/plugin/src/Caelestia/Services/networkusage.hpp
+@@ -1,6 +1,8 @@
+ #pragma once
+ 
++#include <qbytearray.h>
+ #include <qelapsedtimer.h>
++#include <qhash.h>
+ #include <qqmlintegration.h>
+ 
+ #include "core/circularbuffer.hpp"
+@@ -50,8 +52,12 @@ private:
+     CircularBuffer* m_downloadBuffer = nullptr;
+     CircularBuffer* m_uploadBuffer = nullptr;
+ 
+-    quint64 m_prevRx = 0;
+-    quint64 m_prevTx = 0;
++    struct Counters {
++        quint64 rx = 0;
++        quint64 tx = 0;
++    };
++
++    QHash<QByteArray, Counters> m_prevCounters;
+     bool m_initialized = false;
+     QElapsedTimer m_timer;
+ };
+-- 
+2.98.0
+

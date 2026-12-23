@@ -14,8 +14,11 @@ MouseArea {
     property real uploadBytesPerSecond: 0
     property real downloadedBytes: 0
     property real uploadedBytes: 0
-    property real previousReceivedBytes: -1
-    property real previousTransmittedBytes: -1
+    // 只统计物理网卡（/sys/class/net/<iface>/device 存在）。网桥、veth、VPN 等虚拟网卡
+    // 转发的流量会在物理网卡上再记一次；而且对 waydroid0 / docker0 这类网桥来说，
+    // 容器的「下载」是宿主机的「发送」，累加进来上传速度会虚高。
+    property var physicalInterfaces: null // null = 还没查到
+    property var previousCounters: ({}) // 网卡名 → { rx, tx }
     property double previousSampleTime: 0
 
     implicitWidth: vertical ? 36 : speedColumn.implicitWidth + 8
@@ -40,8 +43,11 @@ MouseArea {
     }
 
     function updateRate(contents) {
-        let receivedBytes = 0
-        let transmittedBytes = 0
+        if (physicalInterfaces === null) return
+
+        let receivedDelta = 0
+        let transmittedDelta = 0
+        const counters = {}
         const lines = contents.split("\n")
 
         for (const line of lines) {
@@ -49,7 +55,7 @@ MouseArea {
             if (separator < 0) continue
 
             const interfaceName = line.slice(0, separator).trim()
-            if (!interfaceName || interfaceName === "lo") continue
+            if (!physicalInterfaces.includes(interfaceName)) continue
 
             const fields = line.slice(separator + 1).trim().split(/\s+/)
             if (fields.length < 9) continue
@@ -58,28 +64,24 @@ MouseArea {
             const transmitted = Number(fields[8])
             if (!Number.isFinite(received) || !Number.isFinite(transmitted)) continue
 
-            receivedBytes += received
-            transmittedBytes += transmitted
+            counters[interfaceName] = { rx: received, tx: transmitted }
+            // 逐网卡算差值：新出现的网卡没有基准，计数器回绕/清零时也不计
+            const previous = previousCounters[interfaceName]
+            if (!previous) continue
+            receivedDelta += Math.max(0, received - previous.rx)
+            transmittedDelta += Math.max(0, transmitted - previous.tx)
         }
 
         const sampleTime = Date.now()
         if (previousSampleTime > 0 && sampleTime > previousSampleTime) {
             const elapsedMilliseconds = sampleTime - previousSampleTime
-            const receivedDelta = receivedBytes >= previousReceivedBytes
-                ? receivedBytes - previousReceivedBytes
-                : 0
-            const transmittedDelta = transmittedBytes >= previousTransmittedBytes
-                ? transmittedBytes - previousTransmittedBytes
-                : 0
-
             downloadBytesPerSecond = receivedDelta * 1000 / elapsedMilliseconds
             uploadBytesPerSecond = transmittedDelta * 1000 / elapsedMilliseconds
             downloadedBytes += receivedDelta
             uploadedBytes += transmittedDelta
         }
 
-        previousReceivedBytes = receivedBytes
-        previousTransmittedBytes = transmittedBytes
+        previousCounters = counters
         previousSampleTime = sampleTime
     }
 
@@ -88,6 +90,23 @@ MouseArea {
         path: "/proc/net/dev"
         printErrors: false
         onLoaded: root.updateRate(text())
+    }
+
+    Process {
+        id: physicalInterfacesProc
+        command: ["sh", "-c", 'for d in /sys/class/net/*/device; do [ -e "$d" ] && basename "${d%/device}"; done']
+        stdout: StdioCollector {
+            onStreamFinished: root.physicalInterfaces = text.trim().split("\n").filter(name => name.length > 0)
+        }
+    }
+
+    // 网卡会热插拔（USB 网卡、手机共享网络），定期重查
+    Timer {
+        interval: 10000
+        repeat: true
+        triggeredOnStart: true
+        running: root.visible
+        onTriggered: physicalInterfacesProc.running = true
     }
 
     Timer {
