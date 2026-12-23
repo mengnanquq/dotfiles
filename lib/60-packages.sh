@@ -141,6 +141,7 @@ fixed_pacman_pkgs() {
         wf-recorder \
         wget \
         songrec \
+        ddcutil \
         sddm \
         neovim ripgrep fd fzf lazygit tree-sitter-cli \
         neovide \
@@ -187,6 +188,9 @@ fixed_pacman_pkgs() {
 #   songrec             Shazam 客户端，end4-PC 的音乐识别
 #                       （scripts/musicRecognition/recognize-music.sh 硬依赖，
 #                       翻译表里也写了「请确保你已安装 songrec」）。在 extra 里。
+#   ddcutil             外接显示器的亮度（DDC/CI）。end4-pC 的 services/Brightness.qml
+#                       靠它读写亮度；缺了就读不到真实值，滑块恒为 0% 且拖动无效。
+#                       自带 udev 规则，给当前登录用户开放 /dev/i2c-*。
 #   sddm                登录管理器（主题用 Catppuccin Mocha，见
 #                       docs/login-screen.md）。注意：若机器上用的是 plasmalogin
 #                       （KDE 新版 DM），两者可共存，切换只需 systemctl

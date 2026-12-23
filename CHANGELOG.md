@@ -2,6 +2,18 @@
 
 > 本文件记录所有历史变更。用法说明见 [README.md](README.md)。
 
+## 2026-12-23
+
+### 外接显示器亮度滑块恒为 0%、拖动无效
+
+**根因**：`services/Brightness.qml` 用 `ddcutil` 读写外接显示器亮度，但安装清单里
+没有这个包。读取失败后亮度停在初始值 0，显示器实际仍是原来的亮度。
+
+**修复**：`fixed_pacman_pkgs` 加上 `ddcutil`。显示器需支持并开启 DDC/CI。
+
+**已部署机器**：跑一次 `./install.sh update --with-packages`，然后重启 quickshell
+（Ctrl+Super+R）。
+
 ## 2026-12-22
 
 ### 天气卡片永远「--°」、中文城市名查不到
