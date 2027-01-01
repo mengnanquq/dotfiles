@@ -30,6 +30,15 @@
 
 **已部署机器**：跑 `./install.sh update`，再换一次壁纸重新生成 fastfetch 配置。
 
+### 锁屏：体感温度显示成气温、无通知占位图空白
+
+- `weather/BriefInfo.qml`：「体感温度」误用 `Weather.temp`，改为 `Weather.feelsLike`
+  （移植自 caelestia-dots/shell e6457de）。
+- `NotifDock.qml`：给占位图指定尺寸（移植自 1134d70）；同时补上一直缺失的
+  `assets/dino.png`（来自 caelestia-dots/shell，GPL-3.0）。
+
+**已部署机器**：跑 `./install.sh update`，然后重启 quickshell（Ctrl+Super+R）。
+
 ## 2026-12-23
 
 ### 外接显示器亮度滑块恒为 0%、拖动无效
