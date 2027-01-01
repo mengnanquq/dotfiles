@@ -39,6 +39,12 @@
 
 **已部署机器**：跑 `./install.sh update`，然后重启 quickshell（Ctrl+Super+R）。
 
+### fcitx5：候选框与菜单加 2px 边框
+
+合并自 sijin-xb/dotfiles ac47ac2，改的是 matugen 模板 `fcitx5-theme.conf`。
+
+**已部署机器**：跑 `./install.sh update`，再换一次壁纸重新生成主题。
+
 ## 2026-12-23
 
 ### 外接显示器亮度滑块恒为 0%、拖动无效
