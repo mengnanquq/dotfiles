@@ -1,13 +1,13 @@
 // Matugen + Fastfetch: rounded label rails, values outside the frame, four-color accent cycle. Inline colors use Fastfetch {#hex}/{#keys} syntax.
 {
     "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
-    "//": "样式融合自官方 examples/13（圆角窄轨 + 彩色标签 + 值在框外），信息模块与 matugen 配色沿用本机旧版：模块一个不少，另加 colors 色块行与 network 一行。标签色四色循环：primary / tertiary / secondary / inverse_primary。",
+    "//": "样式融合自官方 examples/13（圆角窄轨 + 彩色标签 + 值在框外），信息模块与 matugen 配色沿用本机旧版：模块一个不少，另加 colors 色块行与 network 一行。标签色四色循环：primary / tertiary / secondary / on_primary_container（inverse_primary 在浅色背景上对比度只有 1.47，勿用）。边框色统一取 display.color.keys。",
     "logo": {
-        "source": "CachyOS_small",
+        "source": "arch_small",
         "type": "auto",
         "color": {
-            "1": "#ffb59e",
-            "2": "#ffb59e"
+            "1": "#156683",
+            "2": "#156683"
         },
         "padding": {
             "top": 2,
@@ -18,212 +18,176 @@
     "display": {
         "separator": " ",
         "color": {
-            "title": "#fff2ee",
-            "output": "#d8c2bc"
+            "keys": "#156683",
+            "title": "#171c1f",
+            "output": "#40484c"
         }
     },
     "modules": [
         "break",
         {
             "type": "custom",
-            "key": "╭── 󰋊 Hardware ──╮",
-            "keyColor": "#ffb59e"
+            "key": "╭── 󰋊 Hardware ──╮"
         },
         {
             "type": "board",
-            "key": "│{##ffb59e} 󰀢 board       {#keys}│",
-            "format": "{vendor} {name}",
-            "keyColor": "#fff2ee"
+            "key": "│{##156683} 󰀢 board        {#keys}│",
+            "format": "{vendor} {name}"
         },
         {
             "type": "cpu",
-            "key": "│{##d7c68d} 󰍙 cpu         {#keys}│",
-            "format": "{name} ({cores-physical}C/{cores-logical}T){?freq-max} @ {freq-max}{?}",
-            "keyColor": "#fff2ee"
+            "key": "│{##5e5a7d} 󰍙 cpu          {#keys}│",
+            "format": "{name} ({cores-physical}C/{cores-logical}T){?freq-max} @ {freq-max}{?}"
         },
         {
             "type": "gpu",
-            "key": "│{##e7bdb1} 󰨄 gpu         {#keys}│",
-            "format": "{vendor} {name}{?dedicated-total} · {dedicated-total}{?}",
-            "keyColor": "#fff2ee"
+            "key": "│{##4d616c} 󰨄 gpu          {#keys}│",
+            "format": "{vendor} {name}{?dedicated-total} · {dedicated-total}{?}"
         },
         {
             "type": "memory",
-            "key": "│{##80402b} 󰍛 memory      {#keys}│",
-            "keyColor": "#fff2ee"
+            "key": "│{##001f2a} 󰍛 memory       {#keys}│"
         },
         {
             "type": "swap",
-            "key": "│{##e7bdb1} 󰓅 swap        {#keys}│",
-            "keyColor": "#fff2ee"
+            "key": "│{##4d616c} 󰓡 swap         {#keys}│"
         },
         {
             "type": "disk",
-            "key": "│{##d7c68d} 󰉉 disk        {#keys}│",
+            "key": "│{##5e5a7d} 󰉉 disk         {#keys}│",
             "format": "{size-used} / {size-total} ({size-percentage})",
-            "keyColor": "#fff2ee",
             "percent": {
                 "type": 1
             }
         },
         {
             "type": "custom",
-            "key": "╰────────────────╯",
-            "keyColor": "#ffb59e"
+            "key": "╰────────────────╯"
         },
         {
             "type": "custom",
-            "key": "╭─── 󰻠 System ───╮",
-            "keyColor": "#ffb59e"
+            "key": "╭─── 󰻠 System ───╮"
         },
         {
             "type": "os",
-            "key": "│{##ffb59e} 󰍇 os          {#keys}│",
-            "format": "{name}",
-            "keyColor": "#fff2ee"
+            "key": "│{##156683} 󰍇 os           {#keys}│",
+            "format": "{name}"
         },
         {
             "type": "kernel",
-            "key": "│{##d7c68d} 󰣠 kernel      {#keys}│",
-            "keyColor": "#fff2ee"
+            "key": "│{##5e5a7d} 󰣠 kernel       {#keys}│"
         },
         {
             "type": "wm",
-            "key": "│{##e7bdb1} 󰉲 wm          {#keys}│",
-            "keyColor": "#fff2ee"
+            "key": "│{##4d616c} 󰉲 wm           {#keys}│"
         },
         {
             "type": "shell",
-            "key": "│{##80402b} 󰆍 shell       {#keys}│",
-            "format": "{pretty-name}",
-            "keyColor": "#fff2ee"
+            "key": "│{##001f2a} 󰆍 shell        {#keys}│",
+            "format": "{pretty-name}"
         },
         {
             "type": "packages",
-            "key": "│{##e7bdb1} 󰏖 pkgs        {#keys}│",
-            "keyColor": "#fff2ee"
+            "key": "│{##4d616c} 󰏖 pkgs         {#keys}│"
         },
         {
             "type": "uptime",
-            "key": "│{##d7c68d} 󰔚 uptime      {#keys}│",
-            "keyColor": "#fff2ee"
+            "key": "│{##5e5a7d} 󰔚 uptime       {#keys}│"
         },
         {
             "type": "localip",
-            "key": "│{##ffb59e} 󰩟 network     {#keys}│",
-            "format": "{ipv4} ({ifname})",
-            "keyColor": "#fff2ee"
+            "key": "│{##156683} 󰩟 network      {#keys}│",
+            "format": "{ipv4} ({ifname})"
         },
         {
             "type": "custom",
-            "key": "╰────────────────╯",
-            "keyColor": "#ffb59e"
+            "key": "╰────────────────╯"
         },
         {
             "type": "custom",
-            "key": "╭──── 󰔎 Theme ───╮",
-            "keyColor": "#ffb59e"
+            "key": "╭──── 󰔎 Theme ───╮"
         },
         {
             "type": "theme",
-            "key": "│{##ffb59e} 󰉹 gtk         {#keys}│",
-            "format": "{theme2}",
-            "keyColor": "#fff2ee"
+            "key": "│{##156683} 󰉹 gtk          {#keys}│",
+            "format": "{theme2}"
         },
         {
             "type": "icons",
-            "key": "│{##d7c68d} 󰀻 icons       {#keys}│",
-            "format": "{icons2}",
-            "keyColor": "#fff2ee"
+            "key": "│{##5e5a7d} 󰀻 icons        {#keys}│",
+            "format": "{icons2}"
         },
         {
             "type": "font",
-            "key": "│{##e7bdb1} 󰛖 font        {#keys}│",
-            "format": "{font2}",
-            "keyColor": "#fff2ee"
+            "key": "│{##4d616c} 󰛖 font         {#keys}│",
+            "format": "{font2}"
         },
         {
             "type": "cursor",
-            "key": "│{##80402b} 󰇀 cursor      {#keys}│",
-            "format": "{theme} ({size}px)",
-            "keyColor": "#fff2ee"
+            "key": "│{##001f2a} 󰇀 cursor       {#keys}│",
+            "format": "{theme} ({size}px)"
         },
         {
             "type": "custom",
-            "key": "╰────────────────╯",
-            "keyColor": "#ffb59e"
+            "key": "╰────────────────╯"
         },
         {
             "type": "custom",
-            "key": "╭── 󰚭 Session ───╮",
-            "keyColor": "#ffb59e"
+            "key": "╭── 󰚭 Session ───╮"
         },
         {
             "type": "datetime",
-            "key": "│{##ffb59e} 󰅐 now         {#keys}│",
-            "format": "{year}-{month-pretty}-{day-pretty} {hour-pretty}:{minute-pretty}",
-            "keyColor": "#fff2ee"
+            "key": "│{##156683} 󰅐 now          {#keys}│",
+            "format": "{year}-{month-pretty}-{day-pretty} {hour-pretty}:{minute-pretty}"
         },
         {
             "type": "command",
-            "key": "│{##d7c68d} 󰃭 age         {#keys}│",
-            "text": "birth=$(stat -c %W / 2>/dev/null); case \"$birth\" in ''|0|*[!0-9]*) printf 'unknown' ;; *) printf '%s days' \"$(( ($(date +%s) - birth) / 86400 ))\" ;; esac",
-            "keyColor": "#fff2ee"
+            "key": "│{##5e5a7d} 󰃭 age          {#keys}│",
+            "text": "birth=$(stat -c %W / 2>/dev/null); case \"$birth\" in ''|0|*[!0-9]*) printf 'unknown' ;; *) printf '%s days' \"$(( ($(date +%s) - birth) / 86400 ))\" ;; esac"
         },
         {
             "type": "loadavg",
-            "key": "│{##e7bdb1} 󰓅 load        {#keys}│",
-            "format": "{loadavg1} {loadavg2} {loadavg3}",
-            "keyColor": "#fff2ee"
+            "key": "│{##4d616c} 󰓅 load         {#keys}│",
+            "format": "{loadavg1} {loadavg2} {loadavg3}"
         },
         {
             "type": "processes",
-            "key": "│{##80402b} 󰒣 procs       {#keys}│",
-            "format": "{result} procs, {threads} threads",
-            "keyColor": "#fff2ee"
+            "key": "│{##001f2a} 󰒣 procs        {#keys}│",
+            "format": "{result} procs, {threads} threads"
         },
         {
             "type": "colors",
-            "key": "│{##ffb59e}  colors       {#keys}│",
-            "symbol": "circle",
-            "keyColor": "#fff2ee"
+            "key": "│{##156683} 󰏘 colors       {#keys}│",
+            "symbol": "circle"
         },
         {
             "type": "custom",
+            "key": "╰────────────────╯"
+        },
+        {
+            "type": "media",
+            "key": "╭──── 󰎆 Music ───╮",
+            "format": " "
+        },
+        {
+            "type": "media",
+            "key": "│{##156683} 󰎆 track        {#keys}│",
+            "format": "{title}{?artist} — {artist}{?}"
+        },
+        {
+            "type": "media",
+            "key": "│{##5e5a7d} 󰎅 album        {#keys}│",
+            "format": "{?album}{album}{?}{/album}—{/}"
+        },
+        {
+            "type": "media",
+            "key": "│{##4d616c} 󰎄 player       {#keys}│",
+            "format": "{player-name} [{status}]{?progress} · {progress}{?}"
+        },
+        {
+            "type": "media",
             "key": "╰────────────────╯",
-            "keyColor": "#ffb59e"
-        },
-        {
-            "type": "command",
-            "key": " ",
-            "text": "if busctl --user list --no-pager 2>/dev/null | grep -qF org.mpris.MediaPlayer2.; then printf '╭──── 󰎆 Music ───╮\n'; fi",
-            "keyColor": "#ffb59e",
-            "outputColor": "#ffb59e"
-        },
-        {
-            "type": "media",
-            "key": "│{##ffb59e} 󰎆 track       {#keys}│",
-            "format": "{title} — {artist}",
-            "keyColor": "#fff2ee"
-        },
-        {
-            "type": "media",
-            "key": "│{##d7c68d} 󰎅 album       {#keys}│",
-            "format": "{album}",
-            "keyColor": "#fff2ee"
-        },
-        {
-            "type": "media",
-            "key": "│{##e7bdb1} 󰎄 player      {#keys}│",
-            "format": "{player-name} [{status}]{?progress} · {progress}{?}",
-            "keyColor": "#fff2ee"
-        },
-        {
-            "type": "command",
-            "key": " ",
-            "text": "if busctl --user list --no-pager 2>/dev/null | grep -qF org.mpris.MediaPlayer2.; then printf '╰────────────────╯\n'; fi",
-            "keyColor": "#ffb59e",
-            "outputColor": "#ffb59e"
+            "format": " "
         },
         "break"
     ]

@@ -2,6 +2,34 @@
 
 > 本文件记录所有历史变更。用法说明见 [README.md](README.md)。
 
+## 2027-01-01
+
+### kitty：主题配色与 Ctrl+F 搜索从未生效
+
+**根因**：`kitty.conf` include 的是 `current-theme.conf`，而 matugen 输出的是
+`matugen-theme.conf`；`Ctrl+F` 调用的 `search.py` 不存在。
+
+**修复**：
+
+- include 改为 `matugen-theme.conf`。
+- `Ctrl+F` 改用内置 `search_scrollback`；pager 换成 nvim（新增 `scrollback.lua`），
+  不再依赖 `less`。
+- 新增 `text_fg_override_threshold 4.5 ratio`，浅色方案下的低对比 ANSI 色可读。
+- 回滚 2000 → 10000 行，另留 16 MB 供 pager 查看。
+- `shell` 改为 `.`（跟随登录 shell）；字体改为 SF Mono + PingFang SC，背景不透明。
+  ⚠ 这两个字体不在安装清单里，缺失时 kitty 会回退到其它字体。
+
+### fastfetch：边框错位、标签看不清
+
+- 内容行比上下边框窄一列，右竖线没对齐；现在统一 18 列，颜色统一取主题色。
+- 标签色 `inverse_primary` 在浅色背景上对比度只有 1.47，换成 `on_primary_container`。
+- 没有播放器时不再显示空的 Music 框；补 colors 图标，swap 与 load 不再同图标。
+- Logo 换成 `arch_small`。
+- matugen：移除 fastfetch 模板指向不存在脚本的 `post_hook`；停用缺模板文件的
+  `[templates.zsh]`。
+
+**已部署机器**：跑 `./install.sh update`，再换一次壁纸重新生成 fastfetch 配置。
+
 ## 2026-12-23
 
 ### 外接显示器亮度滑块恒为 0%、拖动无效

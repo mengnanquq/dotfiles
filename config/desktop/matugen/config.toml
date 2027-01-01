@@ -438,7 +438,6 @@ output_path = '~/.config/starship.toml'
 [templates.fastfetch]
 input_path = '~/.config/matugen/templates/fastfetch-config.jsonc'
 output_path = '~/.config/fastfetch/config.jsonc'
-post_hook = 'python3 "$HOME/.config/scripts/fastfetch-rgb-fill.py" >/dev/null 2>&1'
 
 [templates.btop]
 input_path = '~/.config/matugen/templates/btop.theme'
@@ -554,6 +553,8 @@ post_hook = 'bash "$HOME/.config/matugen/hooks/post_hook.sh"'
 # fish 版对应 [templates.fish]（~/.config/fish/conf.d/matugen-colors.fish）。
 # 输出文件在 .zshrc 里于 zsh-autosuggestions / zsh-syntax-highlighting 之前
 # source；样式表在插件 source 时冻结，顺序不能反。
-[templates.zsh]
-input_path = '~/.config/matugen/templates/zsh/matugen-colors.zsh'
-output_path = '~/.config/zsh/matugen-colors.zsh'
+# [2026-12-27 已停用] 模板文件 templates/zsh/matugen-colors.zsh 已丢失，且 .zshrc 没有 source 其输出。
+# 要恢复：补回模板、取消下面三行注释，并在 .zshrc 的 source oh-my-zsh.sh 之前 source 输出文件。
+# [templates.zsh]
+# input_path = '~/.config/matugen/templates/zsh/matugen-colors.zsh'
+# output_path = '~/.config/zsh/matugen-colors.zsh'
